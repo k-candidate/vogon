@@ -24,11 +24,11 @@ def _rubric(name: str) -> str:
 
 
 def _agent(name: str, rubric_name: str, model: LiteLlm, section: str | None = None,
-           section_text: str | None = None, holistic: Evaluation | None = None,
+           section_text: str | None = None, document_title: str = "",
            full_text: str | None = None) -> LlmAgent:
     target = (f"Evaluate the complete ADR.\nFULL MARKDOWN:\n{full_text or ''}" if section is None else (
-        f"Evaluate only the {section!r} section.\nSECTION TEXT:\n{section_text or '(missing section)'}"
-        f"\nHOLISTIC FINDINGS:\n{holistic.model_dump_json() if holistic else '{}'}"
+        f"Document title: {document_title}\nEvaluate only the {section!r} section."
+        f"\nSECTION TEXT:\n{section_text or '(missing section)'}"
     ))
     return LlmAgent(
         name=name,
@@ -76,16 +76,35 @@ async def evaluate_document(document: MarkdownDocument, source: str, settings: S
     holistic = await _run_agent(session_service, session_id, holistic_agent, "Evaluate the complete ADR.")
 
     # Match headings case-insensitively while preserving canonical card labels.
-    actual = {re.sub(r"\s+", " ", key.strip()).casefold(): value for key, value in document.sections.items()}
+    normalize = lambda value: re.sub(r"\s+", " ", value.strip()).casefold()
+    actual = {normalize(key): value for key, value in document.sections.items()}
+    synonym_targets = {
+        "background": "context", "issue": "context", "implications": "consequences",
+    }
+    nested = {normalize(key): value for key, value in document.subsections.items()}
     semaphore = asyncio.Semaphore(settings.max_concurrency)
 
     async def evaluate_section(section: str) -> SectionResult:
         async with semaphore:
             key = section.casefold()
             text = actual.get(key, "")
-            rubric_name = key if (RUBRICS / key / "SKILL.md").is_file() else "holistic"
+            if not text:
+                aliases = [alias for alias, target in synonym_targets.items() if target == key]
+                text = next((nested[alias] for alias in aliases if nested.get(alias)), "")
+            if not text and key in nested:
+                text = nested[key]
+            if not text:
+                return SectionResult(
+                    section=section, score=0, status="fail", strengths=[],
+                    issues=[f"The {section} section is missing or empty."],
+                    suggestions=[f"Add a non-empty {section} section to the ADR."],
+                )
+            rubric_name = key if (RUBRICS / key / "SKILL.md").is_file() else "general_section"
             agent_name = re.sub(r"[^a-z0-9_]+", "_", key).strip("_") or "section"
-            agent = _agent(f"{agent_name}_evaluator", rubric_name, model, section, text, holistic)
+            agent = _agent(
+                f"{agent_name}_evaluator", rubric_name, model, section, text,
+                document_title=document.title,
+            )
             result = await _run_agent(session_service, session_id, agent, "Evaluate the supplied section.")
             return SectionResult(section=section, **result.model_dump())
 
