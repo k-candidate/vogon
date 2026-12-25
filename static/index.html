@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101715">
+  <title>Vogon · ADR Evaluator</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar"><a class="brand" href="/" aria-label="Vogon home"><span class="brand-mark">V</span> VOGON <span class="brand-sub">DOCUMENT REVIEW</span></a><span class="local-chip"><i></i> LOCAL INFERENCE</span></header>
+    <section class="intro"><p class="eyebrow">ARCHITECTURE DECISION RECORDS</p><h1>Make the reasoning<br><em>hold up.</em></h1><p class="lead">Get a structured review of your ADR’s context, decision, and consequences, powered by your local model.</p></section>
+    <form id="evaluate-form" class="source-panel">
+      <label for="document-url">Markdown document URL</label>
+      <div class="input-row"><input id="document-url" name="url" type="url" placeholder="https://…/architecture-decision.md" autocomplete="url"><button id="evaluate-button" class="primary" type="submit"><span>Evaluate document</span><span aria-hidden="true">↗</span></button></div>
+      <div class="source-foot"><span>Public raw Markdown URL</span><button id="sample-button" type="button" class="text-button">↳ Test with Sample ADR</button></div>
+    </form>
+    <section id="loading" class="loading hidden" aria-live="polite"><span class="spinner"></span><div><strong>Reviewing the document</strong><p>Checking structure, then evaluating each section…</p></div></section>
+    <p id="error" class="error hidden" role="alert"></p>
+    <section id="report" class="report hidden" aria-live="polite"></section>
+    <footer><span>VOGON / SELF-HOSTED DOCUMENT EVALUATION</span><span>YOUR DOCUMENT STAYS ON YOUR INFRASTRUCTURE</span></footer>
+  </main>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
