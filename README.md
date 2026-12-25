@@ -16,7 +16,7 @@ A self-hosted web app that reviews Markdown Architecture Decision Records with G
  DOCKER CONTAINER 1: "app" (CPU — Python managed with uv)
  [ FastAPI ]
    ├─► Document fetcher / pluggable Markdown parser
-   │      └─► { full_text, sections }
+   │      └─► { full_text, sections, subsections }
    └─► Google ADK (new in-memory Session per request)
           ├─► Phase 1: Holistic Structure Evaluator
           │      └─► session.state["holistic"]
@@ -27,16 +27,16 @@ A self-hosted web app that reviews Markdown Architecture Decision Records with G
           └─► Phase 3: Deterministic Pydantic response assembly
                  ▲
                  └── skills/{holistic,context,decision,consequences}/SKILL.md
-                                      │  ▲
+                                      │   ▲
                            LiteLLM / HTTP │ JSON schema output
-                                      ▼  │
+                                      ▼   │
  DOCKER CONTAINER 2: "llm" (GPU)
  [ Ollama ]  OLLAMA_NUM_PARALLEL follows MAX_CONCURRENCY
    └─► PoC: qwen2.5:3b (4 GB VRAM) | Production: qwen2.5:32b, concurrency 6
 =====================================================================================
 ```
 
-The web page and its styles/scripts are served by FastAPI and use system fonts, so the browser does not need a third-party asset CDN. Remote documents are fetched by the application; model inference is sent only to the configured Ollama service.
+The parser keeps `##` headings as the primary `sections` entries and preserves nested `###` headings in their parent section text. It also indexes each `###` heading and its body separately in `subsections` for evaluator routing. Remote documents are fetched by the application; model inference is sent only to the configured Ollama service.
 
 ## Quick start with Docker
 
@@ -80,13 +80,15 @@ The example cloud values are commented in `.env.example`. Set the matching value
 ## Add an evaluator
 
 1. Add `skills/<name>/SKILL.md` with review criteria and output guidance.
-2. Register its section label in `REQUIRED_SECTIONS` in `app/evaluator.py`.
+2. Register its section label in `REQUIRED_SECTIONS` in `app/evaluator.py` if it is a required ADR section. Existing rubric directories are selected by normalized section name; unmapped document sections use `skills/general_section/SKILL.md`.
 3. Ensure its Markdown heading is split by the parser and update the sample ADR if useful.
 
-Each evaluator uses the strict `Evaluation` schema: integer score from 0 to 100, status (`pass`, `needs_work`, or `fail`), and lists of strengths, issues, and suggestions. Keep rubric criteria specific and evidence-based. The schema and deterministic response assembly are Python code; evaluator guidance stays in Markdown.
+When a required top-level section is absent, routing checks indexed `###` headings: `Background` and `Issue` can supply Context, while `Implications` can supply Consequences. If no matching top-level or nested heading has non-empty content, the evaluator returns a deterministic 0/100 fail without calling the model. Section prompts receive only the document title and target section; they do not include holistic findings.
+
+Each evaluator uses the strict `Evaluation` schema: integer score from 0 to 100, status (`pass`, `needs_work`, or `fail`), and lists of strengths, issues, and suggestions. Keep grading criteria specific and evidence-based in `skills/` Markdown. Python handles heading parsing and rubric routing, while evaluator guidance stays in Markdown.
 
 ## API
 
 `POST /api/evaluate` accepts `{ "url": "https://host/path/document.md" }`. The built-in sample is selected with `{ "url": "sample://adr" }` (the UI button uses this value). The response contains the document title/source, one holistic evaluation, and one result for each required section. Remote URLs must use HTTP or HTTPS and resolve to public addresses; fetches are size-limited by `MAX_DOCUMENT_BYTES`.
 
-Markdown ingestion lives in `app/markdown.py`, separate from fetching and evaluation so another parser can later supply the same `{ full_text, sections }` shape.
+Markdown ingestion lives in `app/markdown.py`, separate from fetching and evaluation so another parser can later supply the same `{ full_text, sections, subsections }` shape.
